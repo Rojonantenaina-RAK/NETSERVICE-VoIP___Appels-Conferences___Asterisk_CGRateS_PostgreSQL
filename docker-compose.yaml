@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: pg_voip
+    environment:
+      POSTGRES_PASSWORD: voip
+      POSTGRES_USER: voip
+      POSTGRES_DB: voip
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/0-init.sql:ro
+    networks: [voipnet]
+
+  asterisk:
+    build: ./asterisk
+    image: local/asterisk:20.8-custom
+    container_name: asterisk_voip
+    depends_on: [db]
+    environment:
+      ASTERISK_DB_HOST: db
+      ASTERISK_DB_USER: voip
+      ASTERISK_DB_PASS: voip
+      ASTERISK_DB_NAME: voip
+    volumes:
+      - ./asterisk/etc/asterisk:/etc/asterisk:ro
+      - ./asterisk/var/lib/asterisk/agi-bin:/var/lib/asterisk/agi-bin:rw
+      - ./sounds:/var/lib/asterisk/sounds/custom:ro
+      - ./odbc/odbcinst.ini:/etc/odbcinst.ini:ro
+      - ./odbc/odbc.ini:/etc/odbc.ini:ro
+      #  docker compose restart asterisk
+    ports:
+      - "5060:5060/udp"   # SIP UDP (PJSIP)
+      - "5060:5060/tcp"
+      - "10000-10100:10000-10100/udp"  # RTP
+    networks: [voipnet]
+    restart: unless-stopped
+
+  cgrates:
+    image: qxip/cgrates-docker:latest
+    container_name: cgrates
+    depends_on: [db]
+    environment:
+      CGR_DB_HOST: db
+      CGR_DB_USER: voip
+      CGR_DB_PASS: voip
+      CGR_DB_NAME: voip
+    networks: [voipnet]
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:latest
+    container_name: adminer_voip
+    ports: ["8080:8080"]
+    networks: [voipnet]
+
+networks:
+  voipnet:
+
+volumes:
+  pgdata:
