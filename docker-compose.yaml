@@ -12,12 +12,12 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/0-init.sql:ro
     networks: [voipnet]
+    restart: unless-stopped
 
   asterisk:
-    build: ./asterisk
-    image: local/asterisk:20.8-custom
+    image: cloudonix/asterisk:20.8
     container_name: asterisk_voip
-    depends_on: [db]
+    depends_on: [db, worker]
     environment:
       ASTERISK_DB_HOST: db
       ASTERISK_DB_USER: voip
@@ -25,16 +25,30 @@ services:
       ASTERISK_DB_NAME: voip
     volumes:
       - ./asterisk/etc/asterisk:/etc/asterisk:ro
-      - ./asterisk/var/lib/asterisk/agi-bin:/var/lib/asterisk/agi-bin:rw
       - ./sounds:/var/lib/asterisk/sounds/custom:ro
-      - ./odbc/odbcinst.ini:/etc/odbcinst.ini:ro
-      - ./odbc/odbc.ini:/etc/odbc.ini:ro
+      # - ./odbc/odbcinst.ini:/etc/odbcinst.ini:ro
+      # - ./odbc/odbc.ini:/etc/odbc.ini:ro
       #  docker compose restart asterisk
     ports:
       - "5060:5060/udp"   # SIP UDP (PJSIP)
       - "5060:5060/tcp"
       - "10000-10100:10000-10100/udp"  # RTP
     networks: [voipnet]
+    restart: unless-stopped
+
+  worker:
+    build: ./worker
+    image: local/agi_worker:latest
+    container_name: agi_worker
+    environment:
+      DB_HOST: db
+      DB_NAME: voip
+      DB_USER: voip
+      DB_PASS: voip
+      RATE_AR_SEC: "2"      # 2 Ar/s
+      FASTAGI_PORT: "4573"
+    networks: [voipnet]
+    expose: ["4573"]
     restart: unless-stopped
 
   cgrates:
